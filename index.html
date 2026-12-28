@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090D16" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="stylesheet" href="style.css">
+  <meta name="apple-mobile-web-app-title" content="حسابي" />
+  <title>حسابي | إدارة حسابات العملاء والمصروفات</title>
+
+  <!-- Google Font: Tajawal -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Tajawal', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            bgDeep: '#090D16',
+            bgCard: '#0F172A',
+            emeraldAcc: '#10B981',
+            roseAcc: '#F43F5E',
+            orangeAcc: '#F97316',
+            skyAcc: '#38BDF8',
+          },
+        },
+      },
+    };
+  </script>
+
+ 
+</head>
+<body>
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] pointer-events-none hidden">
+    <div id="toast-box" class="toast-anim glass-strong px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2.5 text-sm font-medium border border-white/15">
+      <span id="toast-icon"></span>
+      <span id="toast-text"></span>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div class="app-shell" id="app">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 glass-strong border-x-0 border-t-0 border-b border-white/5">
+      <div class="w-full max-w-5xl mx-auto px-4 md:px-6 pt-4 pb-3 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-sky-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-400 shadow-lg shrink-0">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/>
+              <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 id="header-title" class="text-base font-extrabold tracking-tight leading-tight text-white truncate">حسابي</h1>
+            <p id="header-subtitle" class="text-[11px] text-slate-400 font-medium truncate">أهلاً بك 👋 متابعة سريعة لحساباتك</p>
+          </div>
+        </div>
+
+        <!-- Desktop / Tablet Inline Navigation -->
+        <nav class="hidden md:flex items-center gap-1 glass rounded-2xl p-1 border border-white/10" aria-label="التنقل الرئيسي">
+          <button data-tab="dashboard" class="nav-btn active flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
+            </svg>
+            <span>الرئيسية</span>
+          </button>
+
+          <button data-tab="income" class="nav-btn tab-income flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="m8 12 4 4 4-4"/>
+            </svg>
+            <span>استلام</span>
+          </button>
+
+          <button data-tab="expense" class="nav-btn tab-expense flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/><path d="M12 16V8"/><path d="m8 12 4-4 4 4"/>
+            </svg>
+            <span>صرف</span>
+          </button>
+
+          <button data-tab="categories" class="nav-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>
+            </svg>
+            <span>التصنيفات</span>
+          </button>
+
+          <button data-tab="clients" class="nav-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+            <span>العملاء</span>
+          </button>
+        </nav>
+
+        <button
+          id="btn-open-settings"
+          onclick="openModal('settings-modal')"
+          aria-label="الإعدادات والنسخ الاحتياطي"
+          class="w-10 h-10 rounded-2xl glass flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition active:scale-95 shrink-0"
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Dynamic Content -->
+    <main class="flex-1 w-full max-w-5xl mx-auto px-4 md:px-6 pt-4 md:pt-6 pb-6 space-y-4 md:space-y-6">
+      <!-- ==================== VIEW 1: DASHBOARD ==================== -->
+      <section id="view-dashboard" class="space-y-4 md:space-y-6 animate-view">
+        <!-- Date Filter Chips -->
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" id="dash-date-filters">
+          <button data-filter="today" class="date-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold glass text-slate-300 transition active:scale-95">اليوم</button>
+          <button data-filter="week" class="date-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold glass text-slate-300 transition active:scale-95">الأسبوع ده</button>
+          <button data-filter="month" class="date-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold glass text-slate-300 transition active:scale-95">الشهر ده</button>
+          <button data-filter="all" class="date-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-400 border border-sky-400/30 transition active:scale-95">الكل</button>
+        </div>
+
+        <!-- Hero + Quick Actions Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <!-- Net Balance Hero Card -->
+          <div class="lg:col-span-2 glass rounded-3xl p-5 md:p-6 relative overflow-hidden">
+            <div class="absolute -top-12 -left-12 w-32 h-32 rounded-full bg-sky-500/15 blur-2xl pointer-events-none"></div>
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-medium text-slate-400">صافي الرصيد الحالي</span>
+              <span id="dash-period-label" class="text-[11px] px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-400/20">كل الفترات</span>
+            </div>
+            <div class="flex items-baseline gap-1.5 mt-1">
+              <span id="dash-net" class="text-3xl sm:text-4xl font-extrabold text-sky-400 tabular-nums tracking-tight">0</span>
+              <span class="text-xs font-bold text-slate-400">ج.م</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-white/10">
+              <!-- Income -->
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-2xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <div class="text-[11px] text-slate-400">الدفعات (قبض)</div>
+                  <div class="text-sm font-bold text-emerald-400 tabular-nums truncate" id="dash-income">0</div>
+                </div>
+              </div>
+
+              <!-- Expense -->
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-2xl bg-orange-500/15 border border-orange-500/25 flex items-center justify-center text-orange-400 shrink-0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <div class="text-[11px] text-slate-400">المصروفات (صرف)</div>
+                  <div class="text-sm font-bold text-orange-400 tabular-nums truncate" id="dash-expense">0</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Actions -->
+          <div class="grid grid-cols-2 lg:grid-cols-1 gap-3">
+            <button
+              onclick="switchTab('income')"
+              class="glass rounded-2xl p-3.5 lg:p-5 flex items-center justify-center gap-2 text-emerald-400 font-bold text-sm border-emerald-500/25 bg-emerald-500/10 hover:bg-emerald-500/15 transition active:scale-95"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/>
+              </svg>
+              استلام دفعة جديدة
+            </button>
+            <button
+              onclick="switchTab('expense')"
+              class="glass rounded-2xl p-3.5 lg:p-5 flex items-center justify-center gap-2 text-orange-400 font-bold text-sm border-orange-500/25 bg-orange-500/10 hover:bg-orange-500/15 transition active:scale-95"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/><path d="M8 12h8"/>
+              </svg>
+              تسجيل مصروف
+            </button>
+          </div>
+        </div>
+
+        <!-- Recent Transactions -->
+        <div class="space-y-2.5 pt-1">
+          <div class="flex items-center justify-between px-1">
+            <h2 class="text-sm font-bold text-slate-200">آخر الحركات المالية</h2>
+            <button onclick="switchTab('clients')" class="text-xs font-medium text-sky-400 hover:text-sky-300">كشف الحساب</button>
+          </div>
+          <div id="dash-recent-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: INCOME (قبض) ==================== -->
+      <section id="view-income" class="hidden space-y-4 animate-view">
+        <div class="w-full max-w-xl mx-auto glass rounded-3xl p-4 md:p-6 space-y-4 border-emerald-500/20">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-base font-bold text-white">استلام دفعة (قبض)</h2>
+              <p class="text-[11px] text-slate-400">سجّل دفعة جديدة لحساب عميل في ثوانٍ</p>
+            </div>
+          </div>
+
+          <form id="form-income" class="space-y-4">
+            <!-- Searchable Client Picker -->
+            <div class="relative">
+              <label class="block text-xs font-bold text-slate-300 mb-1.5">اسم العميل *</label>
+              <div class="relative">
+                <input
+                  type="text"
+                  id="income-client-input"
+                  autocomplete="off"
+                  placeholder="ابحث عن عميل أو اكتب اسم عميل جديد..."
+                  class="w-full glass rounded-2xl py-3 px-4 pl-10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400/60 transition"
+                />
+                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                </span>
+              </div>
+              <input type="hidden" id="income-client-id" />
+              <!-- Dropdown Results -->
+              <div id="income-client-dropdown" class="hidden absolute left-0 right-0 mt-1.5 glass-strong rounded-2xl shadow-2xl max-h-56 overflow-y-auto z-30 border border-white/15 divide-y divide-white/5"></div>
+            </div>
+
+            <!-- Amount -->
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1.5">المبلغ (ج.م) *</label>
+              <input
+                type="number"
+                id="income-amount"
+                step="0.01"
+                min="0.01"
+                inputmode="decimal"
+                placeholder="0.00"
+                required
+                class="w-full glass rounded-2xl py-3.5 px-4 text-2xl font-extrabold text-emerald-400 placeholder-slate-600 focus:outline-none focus:border-emerald-400/60 tabular-nums text-center tracking-wide"
+              />
+            </div>
+
+            <!-- Date -->
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1.5">التاريخ</label>
+              <input
+                type="date"
+                id="income-date"
+                required
+                class="w-full glass rounded-2xl py-3 px-4 text-sm text-white focus:outline-none focus:border-emerald-400/60"
+              />
+            </div>
+
+            <!-- Notes -->
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1.5">ملاحظات / البيان (اختياري)</label>
+              <input
+                type="text"
+                id="income-note"
+                placeholder="مثال: دفعة تحت الحساب، دفعة مقدمة..."
+                class="w-full glass rounded-2xl py-3 px-4 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400/60"
+              />
+            </div>
+
+            <!-- Attachments (Camera / Gallery) -->
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1.5">إرفاق صورة / إيصال (اختياري)</label>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  onclick="document.getElementById('income-camera-input').click()"
+                  class="flex-1 py-2.5 rounded-2xl glass text-xs font-bold text-slate-200 flex items-center justify-center gap-2 hover:bg-white/10 transition active:scale-95"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                  الكاميرا
+                </button>
+                <button
+                  type="button"
+                  onclick="document.getElementById('income-gallery-input').click()"
+                  class="flex-1 py-2.5 rounded-2xl glass text-xs font-bold text-slate-200 flex items-center justify-center gap-2 hover:bg-white/10 transition active:scale-95"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                  المعرض
+                </button>
+              </div>
+              <input type="file" id="income-camera-input" accept="image/*" capture="environment" class="hidden" />
+              <input type="file" id="income-gallery-input" accept="image/*" multiple class="hidden" />
+              <div id="income-attachments-preview" class="hidden mt-2.5 grid grid-cols-4 gap-2"></div>
+              <p class="text-[10px] text-slate-500 mt-1.5">يمكنك إرفاق حتى 4 صور (إيصال استلام، شيك، تحويل...)</p>
+            </div>
+
+            <button
+              type="submit"
+              class="w-full py-3.5 rounded-2xl bg-gradient-to-l from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition active:scale-[0.98]"
+            >
+              حفظ الدفعة المستلمة
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: EXPENSE (صرف) ==================== -->
+      <section id="view-expense" class="hidden space-y-4 animate-view">
+        <div class="w-full max-w-xl mx-auto glass rounded-3xl p-4 md:p-6 space-y-4 border-orange-500/20">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-2xl bg-orange-500/15 text-orange-400 flex items-center justify-center">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-base font-bold text-white">تسجيل مصروف (صرف)</h2>
+              <p class="text-[11px] text-slate-400">اختر التصنيف واربطه بعميل أو كمصروف عام</p>
+            </div>
+          </div>
+
+          <form id="form-expense" class="space-y-4">
+            <!-- Quick Categories Chips (Dynamic from Categories Page) -->
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <label class="block text-xs font-bold text-slate-300">التصنيف السريع</label>
+                <button
+                  type="button"
+                  onclick="switchTab('categories')"
+                  class="text-[11px] font-bold text-orange-400 hover:text-orange-300 flex items-center gap-1 transition active:scale-95"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg>
+                  إدارة التصنيفات
+                </button>
+              </div>
+              <div id="expense-categories" class="flex flex-wrap gap-2"></div>
+              <input type="hidden" id="expense-category" value="" />
+            </div>
+
+            <!-- Amount -->
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1.5">المبلغ (ج.م) *</label>
+              <input
+                type="number"
+                id="expense-amount"
+                step="0.01"
+                min="0.01"
+                inputmode="decimal"
+                placeholder="0.00"
+                required
+                class="w-full glass rounded-2xl py-3.5 px-4 text-2xl font-extrabold text-orange-400 placeholder-slate-600 focus:outline-none focus:border-orange-400/60 tabular-nums text-center tracking-wide"
+              />
+            </div>
+
+            <!-- Date -->
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1.5">التاريخ</label>
+              <input
+                type="date"
+                id="expense-date"
+                required
+                class="w-full glass rounded-2xl py-3 px-4 text-sm text-white focus:outline-none focus:border-orange-400/60"
+              />
+            </div>
+
+            <!-- Link to Client -->
+            <div class="relative">
+              <label class="block text-xs font-bold text-slate-300 mb-1.5">ربط بحساب عميل (اختياري)</label>
+              <div class="relative">
+                <input
+                  type="text"
+                  id="expense-client-input"
+                  autocomplete="off"
+                  placeholder="مصروف عام (غير مرتبط بعميل)"
+                  class="w-full glass rounded-2xl py-3 px-4 pl-10 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-orange-400/60 transition"
+                />
+                <button
+                  type="button"
+                  id="expense-client-clear"
+                  class="hidden absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1"
+                  title="إلغاء الربط بعميل"
+                >✕</button>
+              </div>
+              <input type="hidden" id="expense-client-id" value="" />
+              <div id="expense-client-dropdown" class="hidden absolute left-0 right-0 mt-1.5 glass-strong rounded-2xl shadow-2xl max-h-52 overflow-y-auto z-30 border border-white/15 divide-y divide-white/5"></div>
+            </div>
+
+            <!-- Note / Reason -->
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1.5">البيان / السبب (اختياري)</label>
+              <input
+                type="text"
+                id="expense-note"
+                placeholder="مثال: أسمنت وحديد، مشوار نقل..."
+                class="w-full glass rounded-2xl py-3 px-4 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-orange-400/60"
+              />
+            </div>
+
+            <!-- Attachments (Camera / Gallery) -->
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1.5">إرفاق صورة / إثبات (اختياري)</label>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  onclick="document.getElementById('expense-camera-input').click()"
+                  class="flex-1 py-2.5 rounded-2xl glass text-xs font-bold text-slate-200 flex items-center justify-center gap-2 hover:bg-white/10 transition active:scale-95"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                  الكاميرا
+                </button>
+                <button
+                  type="button"
+                  onclick="document.getElementById('expense-gallery-input').click()"
+                  class="flex-1 py-2.5 rounded-2xl glass text-xs font-bold text-slate-200 flex items-center justify-center gap-2 hover:bg-white/10 transition active:scale-95"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                  المعرض
+                </button>
+              </div>
+              <input type="file" id="expense-camera-input" accept="image/*" capture="environment" class="hidden" />
+              <input type="file" id="expense-gallery-input" accept="image/*" multiple class="hidden" />
+              <div id="expense-attachments-preview" class="hidden mt-2.5 grid grid-cols-4 gap-2"></div>
+              <p class="text-[10px] text-slate-500 mt-1.5">يمكنك إرفاق حتى 4 صور (فاتورة، إيصال، إثبات صرف...)</p>
+            </div>
+
+            <button
+              type="submit"
+              class="w-full py-3.5 rounded-2xl bg-gradient-to-l from-orange-500 to-rose-500 hover:from-orange-400 hover:to-rose-400 text-white font-extrabold text-sm shadow-lg shadow-orange-500/20 transition active:scale-[0.98]"
+            >
+              حفظ المصروف
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: CATEGORIES MANAGEMENT ==================== -->
+      <section id="view-categories" class="hidden space-y-4 animate-view">
+        <div class="w-full max-w-xl mx-auto glass rounded-3xl p-4 md:p-6 space-y-4 border-orange-500/20">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-2xl bg-orange-500/15 text-orange-400 flex items-center justify-center shrink-0">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg>
+            </div>
+            <div>
+              <h2 class="text-base font-bold text-white">إدارة التصنيفات</h2>
+              <p class="text-[11px] text-slate-400">أي تصنيف تضيفه هنا يظهر تلقائياً في «التصنيف السريع» عند تسجيل مصروف</p>
+            </div>
+          </div>
+
+          <form id="form-add-category" class="flex items-center gap-2">
+            <input
+              type="text"
+              id="new-category-name"
+              maxlength="40"
+              autocomplete="off"
+              placeholder="اكتب اسم التصنيف الجديد..."
+              class="flex-1 min-w-0 glass rounded-2xl py-3 px-4 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-orange-400/60"
+            />
+            <button
+              type="submit"
+              class="shrink-0 h-[46px] px-4 rounded-2xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 transition active:scale-95"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              إضافة
+            </button>
+          </form>
+
+          <div id="categories-list" class="space-y-2"></div>
+
+          <p class="text-[10px] text-slate-500 leading-relaxed">
+            تصنيف «أخرى» أساسي ولا يمكن حذفه لأنه التصنيف الافتراضي. حذف أي تصنيف يخفيه من الاختيار السريع فقط ولا يحذف المصروفات القديمة المسجلة به.
+          </p>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 5: CLIENTS LIST ==================== -->
+      <section id="view-clients" class="hidden space-y-4 animate-view">
+        <!-- Search & Add Client -->
+        <div class="flex items-center gap-2">
+          <div class="relative flex-1">
+            <input
+              type="text"
+              id="clients-search"
+              placeholder="ابحث عن عميل بالاسم..."
+              class="w-full glass rounded-2xl py-2.5 px-4 pl-10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400/60"
+            />
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </span>
+          </div>
+          <button
+            onclick="openAddClientModal('')"
+            class="shrink-0 h-[42px] px-3.5 rounded-2xl bg-sky-500/20 border border-sky-400/30 text-sky-400 font-bold text-xs flex items-center gap-1.5 hover:bg-sky-500/30 transition active:scale-95"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            عميل جديد
+          </button>
+        </div>
+
+        <div id="clients-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+      </section>
+
+      <!-- ==================== VIEW 6: CLIENT DETAILS / HISTORY ==================== -->
+      <section id="view-client-detail" class="hidden space-y-4 animate-view">
+        <div class="flex items-center justify-between gap-2">
+          <button
+            onclick="backToClients()"
+            class="glass px-3 py-2 rounded-2xl text-xs font-bold text-slate-200 flex items-center gap-1.5 hover:bg-white/10 transition active:scale-95"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            العملاء
+          </button>
+
+          <button
+            id="btn-whatsapp-statement"
+            onclick="sendWhatsAppStatement()"
+            class="px-3.5 py-2 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-400 text-xs font-bold flex items-center gap-1.5 hover:bg-emerald-500/30 transition active:scale-95"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>
+            </svg>
+            إرسال كشف حساب واتساب
+          </button>
+        </div>
+
+        <!-- Client Info Header -->
+        <div class="glass rounded-3xl p-4 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 id="detail-client-name" class="text-lg font-extrabold text-white"></h2>
+              <p id="detail-client-phone" class="text-xs text-slate-400 tabular-nums mt-0.5"></p>
+            </div>
+            <div id="detail-status-badge" class="px-3 py-1 rounded-full text-xs font-bold"></div>
+          </div>
+
+          <!-- Summary Grid -->
+          <div class="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-center">
+            <div class="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-2.5">
+              <div class="text-[10px] text-slate-400 mb-0.5">دفع كام</div>
+              <div id="detail-income" class="text-sm font-extrabold text-emerald-400 tabular-nums">0</div>
+            </div>
+            <div class="bg-orange-500/10 border border-orange-500/20 rounded-2xl p-2.5">
+              <div class="text-[10px] text-slate-400 mb-0.5">اتصرف منه</div>
+              <div id="detail-expense" class="text-sm font-extrabold text-orange-400 tabular-nums">0</div>
+            </div>
+            <div class="bg-sky-500/10 border border-sky-500/20 rounded-2xl p-2.5">
+              <div class="text-[10px] text-slate-400 mb-0.5">المتبقي</div>
+              <div id="detail-balance" class="text-sm font-extrabold text-sky-400 tabular-nums">0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Client Date Filter -->
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" id="client-date-filters">
+          <button data-filter="today" class="c-date-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold glass text-slate-300 transition active:scale-95">اليوم</button>
+          <button data-filter="week" class="c-date-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold glass text-slate-300 transition active:scale-95">الأسبوع ده</button>
+          <button data-filter="month" class="c-date-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold glass text-slate-300 transition active:scale-95">الشهر ده</button>
+          <button data-filter="all" class="c-date-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-400 border border-sky-400/30 transition active:scale-95">الكل</button>
+        </div>
+
+        <!-- Timeline -->
+        <div class="space-y-2.5">
+          <h3 class="text-xs font-bold text-slate-300 px-1">الخط الزمني للحركات</h3>
+          <div id="detail-timeline" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Floating Rounded Bottom Navigation Bar (Mobile Only) -->
+  <nav class="floating-nav-wrap md:hidden glass-strong rounded-[28px] p-1.5 shadow-2xl border border-white/10">
+    <div class="grid grid-cols-5 gap-1">
+      <button data-tab="dashboard" class="nav-btn active flex flex-col items-center justify-center py-2 px-1 rounded-[22px] text-slate-400">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
+        </svg>
+        <span class="text-[11px] font-bold mt-1">الرئيسية</span>
+      </button>
+
+      <button data-tab="income" class="nav-btn tab-income flex flex-col items-center justify-center py-2 px-1 rounded-[22px] text-slate-400">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="m8 12 4 4 4-4"/>
+        </svg>
+        <span class="text-[11px] font-bold mt-1">استلام</span>
+      </button>
+
+      <button data-tab="expense" class="nav-btn tab-expense flex flex-col items-center justify-center py-2 px-1 rounded-[22px] text-slate-400">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/><path d="M12 16V8"/><path d="m8 12 4-4 4 4"/>
+        </svg>
+        <span class="text-[11px] font-bold mt-1">صرف</span>
+      </button>
+
+      <button data-tab="categories" class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-[22px] text-slate-400">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>
+        </svg>
+        <span class="text-[11px] font-bold mt-1">التصنيفات</span>
+      </button>
+
+      <button data-tab="clients" class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-[22px] text-slate-400">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+        <span class="text-[11px] font-bold mt-1">العملاء</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODAL: ADD CLIENT ==================== -->
+  <div id="add-client-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong rounded-3xl w-full max-w-sm p-5 space-y-4 border border-white/15 shadow-2xl animate-view">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">إضافة عميل جديد</h3>
+        <button onclick="closeModal('add-client-modal')" class="w-8 h-8 rounded-full glass flex items-center justify-center text-slate-300">✕</button>
+      </div>
+      <form id="form-add-client" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">اسم العميل *</label>
+          <input type="text" id="new-client-name" required placeholder="مثال: م. أحمد محمود" class="w-full glass rounded-2xl py-2.5 px-3.5 text-sm text-white focus:outline-none focus:border-sky-400/60" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">رقم الهاتف / الواتساب (اختياري)</label>
+          <input type="tel" id="new-client-phone" placeholder="010xxxxxxxx" class="w-full glass rounded-2xl py-2.5 px-3.5 text-sm text-white tabular-nums text-right focus:outline-none focus:border-sky-400/60" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm transition active:scale-95">
+          حفظ العميل
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: EDIT TRANSACTION ==================== -->
+  <div id="edit-tx-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong rounded-3xl w-full max-w-sm p-5 space-y-4 border border-white/15 shadow-2xl animate-view max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="edit-tx-title" class="text-base font-extrabold text-white">تعديل الحركة</h3>
+        <button onclick="closeModal('edit-tx-modal')" class="w-8 h-8 rounded-full glass flex items-center justify-center text-slate-300">✕</button>
+      </div>
+      <form id="form-edit-tx" class="space-y-3">
+        <input type="hidden" id="edit-tx-id" />
+        <div id="edit-tx-cat-wrap" class="hidden">
+          <label class="block text-xs font-bold text-slate-300 mb-1">التصنيف</label>
+          <select id="edit-tx-category" class="w-full glass rounded-2xl py-2.5 px-3.5 text-sm text-white bg-slate-900 focus:outline-none focus:border-sky-400/60"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">المبلغ (ج.م) *</label>
+          <input type="number" id="edit-tx-amount" step="0.01" min="0.01" required class="w-full glass rounded-2xl py-2.5 px-3.5 text-lg font-bold text-white tabular-nums text-center focus:outline-none focus:border-sky-400/60" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">التاريخ</label>
+          <input type="date" id="edit-tx-date" required class="w-full glass rounded-2xl py-2.5 px-3.5 text-sm text-white focus:outline-none focus:border-sky-400/60" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">البيان / الملاحظات</label>
+          <input type="text" id="edit-tx-note" class="w-full glass rounded-2xl py-2.5 px-3.5 text-sm text-white focus:outline-none focus:border-sky-400/60" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">الصور المرفقة (اختياري)</label>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              onclick="document.getElementById('edit-tx-camera-input').click()"
+              class="flex-1 py-2.5 rounded-2xl glass text-[11px] font-bold text-slate-200 flex items-center justify-center gap-1.5 hover:bg-white/10 transition active:scale-95"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+              الكاميرا
+            </button>
+            <button
+              type="button"
+              onclick="document.getElementById('edit-tx-gallery-input').click()"
+              class="flex-1 py-2.5 rounded-2xl glass text-[11px] font-bold text-slate-200 flex items-center justify-center gap-1.5 hover:bg-white/10 transition active:scale-95"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+              المعرض
+            </button>
+          </div>
+          <input type="file" id="edit-tx-camera-input" accept="image/*" capture="environment" class="hidden" />
+          <input type="file" id="edit-tx-gallery-input" accept="image/*" multiple class="hidden" />
+          <div id="edit-tx-attachments-preview" class="hidden mt-2.5 grid grid-cols-4 gap-2"></div>
+        </div>
+        <div class="flex gap-2 pt-1">
+          <button type="submit" class="flex-1 py-3 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm transition active:scale-95">حفظ التعديل</button>
+          <button type="button" id="btn-delete-tx" class="px-4 py-3 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-400 font-bold text-sm hover:bg-rose-500/30 transition active:scale-95">حذف</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: EDIT CATEGORY ==================== -->
+  <div id="edit-category-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong rounded-3xl w-full max-w-sm p-5 space-y-4 border border-white/15 shadow-2xl animate-view">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">تعديل التصنيف</h3>
+        <button onclick="closeModal('edit-category-modal')" class="w-8 h-8 rounded-full glass flex items-center justify-center text-slate-300">✕</button>
+      </div>
+      <form id="form-edit-category" class="space-y-3">
+        <input type="hidden" id="edit-category-old" />
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">اسم التصنيف *</label>
+          <input type="text" id="edit-category-name" required maxlength="40" autocomplete="off" class="w-full glass rounded-2xl py-2.5 px-3.5 text-sm text-white focus:outline-none focus:border-orange-400/60" />
+          <p class="text-[10px] text-slate-500 mt-1.5">عند تغيير الاسم سيتم تحديث كل المصروفات المسجلة بالتصنيف القديم تلقائياً.</p>
+        </div>
+        <button type="submit" class="w-full py-3 rounded-2xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-extrabold text-sm transition active:scale-95">
+          حفظ التعديل
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ATTACHMENT VIEWER ==================== -->
+  <div id="attachment-viewer-modal" class="hidden fixed inset-0 z-[60] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeModal('attachment-viewer-modal')">
+    <div class="w-full max-w-2xl space-y-3 animate-view">
+      <div class="flex items-center justify-between gap-2 text-white">
+        <div id="viewer-title" class="text-sm font-bold truncate"></div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="viewer-download" class="px-3 py-1.5 rounded-xl glass text-xs font-bold text-sky-400 hover:bg-white/10 transition">تنزيل الصورة</button>
+          <button type="button" onclick="closeModal('attachment-viewer-modal')" class="w-8 h-8 rounded-full glass flex items-center justify-center text-slate-200">✕</button>
+        </div>
+      </div>
+      <div class="rounded-3xl overflow-hidden border border-white/10 bg-black/40 flex items-center justify-center max-h-[75vh]">
+        <img id="viewer-img" src="" alt="صورة مرفقة" class="max-h-[75vh] w-auto max-w-full object-contain" />
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: SETTINGS & BACKUP ==================== -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong rounded-3xl w-full max-w-sm p-5 space-y-4 border border-white/15 shadow-2xl animate-view">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-white">الإعدادات والنسخ الاحتياطي</h3>
+          <p class="text-[11px] text-slate-400">بياناتك محفوظة محلياً بأمان على جهازك</p>
+        </div>
+        <button onclick="closeModal('settings-modal')" class="w-8 h-8 rounded-full glass flex items-center justify-center text-slate-300">✕</button>
+      </div>
+
+      <div class="space-y-2.5">
+        <button onclick="exportJSON()" class="w-full glass rounded-2xl p-3.5 flex items-center justify-between hover:bg-white/10 transition active:scale-[0.98]">
+          <div class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            </span>
+            <div class="text-right">
+              <div class="text-sm font-bold text-white">تصدير نسخة احتياطية (JSON)</div>
+              <div class="text-[11px] text-slate-400">لحفظ جميع العملاء والحركات بالكامل</div>
+            </div>
+          </div>
+        </button>
+
+        <button onclick="exportCSV()" class="w-full glass rounded-2xl p-3.5 flex items-center justify-between hover:bg-white/10 transition active:scale-[0.98]">
+          <div class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+            </span>
+            <div class="text-right">
+              <div class="text-sm font-bold text-white">تصدير كملف Excel / CSV</div>
+              <div class="text-[11px] text-slate-400">يدعم اللغة العربية بالكامل</div>
+            </div>
+          </div>
+        </button>
+
+        <label class="w-full glass rounded-2xl p-3.5 flex items-center justify-between hover:bg-white/10 transition cursor-pointer active:scale-[0.98]">
+          <div class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+            </span>
+            <div class="text-right">
+              <div class="text-sm font-bold text-white">استيراد نسخة احتياطية (JSON)</div>
+              <div class="text-[11px] text-slate-400">استعادة البيانات من ملف سابق</div>
+            </div>
+          </div>
+          <input type="file" id="import-json-input" accept=".json" class="hidden" />
+        </label>
+
+        <div class="pt-2 border-t border-white/10">
+          <button id="btn-reset-all" onclick="handleResetData()" class="w-full py-3 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-bold hover:bg-rose-500/25 transition active:scale-95">
+            مسح جميع البيانات
+          </button>
+        </div>
+      </div>
+
+      <p class="text-[10px] text-center text-slate-500 pt-1">
+        يمكنك إضافة التطبيق للشاشة الرئيسية (Add to Home Screen) من متصفح الهاتف ليعمل كتطبيق مستقل.
+      </p>
+    </div>
+  </div>
+
+
+  <script src="script.js"></script>
+</body>
+</html>
