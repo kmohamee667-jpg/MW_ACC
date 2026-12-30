@@ -240,6 +240,17 @@
         const img = document.getElementById('viewer-img');
         if (img) img.removeAttribute('src');
       }
+      if (id === 'statement-modal') {
+        statementRunId++;
+        statementPdf = null;
+        const host = document.getElementById('stmt-render-host');
+        if (host) host.innerHTML = '';
+        const preview = document.getElementById('stmt-preview');
+        if (preview) preview.innerHTML = '';
+        const loading = document.getElementById('stmt-loading');
+        if (loading) loading.classList.add('hidden');
+        setStatementButtons(false);
+      }
     }
 
     // ==================== NAVIGATION ====================
@@ -1258,6 +1269,657 @@
       renderDashboard();
       if (selectedClientId) renderClientDetail();
       if (activeTab === 'clients' && !selectedClientId) renderClients();
+    });
+
+    // ==================== PDF STATEMENT ====================
+    const STMT_PAGE_W = 794;
+    const STMT_PAGE_H = 1123;
+    const STMT_FILTERS = [
+      { key: 'all', label: 'كل الفترات' },
+      { key: 'today', label: 'اليوم' },
+      { key: 'week', label: 'الأسبوع ده' },
+      { key: 'month', label: 'الشهر ده' }
+    ];
+    const STMT_SECTIONS = {
+      income: { key: 'income', title: 'صادر (الدفعات)', empty: 'لا توجد دفعات مسجلة خلال هذه الفترة', cls: 'stmt-section-income' },
+      expense: { key: 'expense', title: 'وارد (الصرف)', empty: 'لا توجد مصروفات مسجلة خلال هذه الفترة', cls: 'stmt-section-expense' }
+    };
+
+    let statementFilter = 'all';
+    let statementPdf = null;
+    let statementRunId = 0;
+    let stmtLibsPromise = null;
+
+    function stmtEl(tag, className, html) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (html !== undefined && html !== null) node.innerHTML = html;
+      return node;
+    }
+
+    function formatDateNum(iso) {
+      if (!iso) return '';
+      const [y, m, d] = iso.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function sanitizeFileName(name) {
+      return String(name || '').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function ensureStatementLibs() {
+      if (window.html2canvas && window.jspdf && window.jspdf.jsPDF) return Promise.resolve(true);
+      if (stmtLibsPromise) return stmtLibsPromise;
+      const urls = [
+        'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
+      ];
+      stmtLibsPromise = urls.reduce((chain, src) => chain.then(() => new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = () => reject(new Error('script load failed'));
+        document.head.appendChild(s);
+      })), Promise.resolve())
+        .then(() => !!(window.html2canvas && window.jspdf && window.jspdf.jsPDF))
+        .catch(() => false);
+      return stmtLibsPromise;
+    }
+
+    function getStatementBalanceStatus(balance) {
+      if (balance > 0) return { cls: 'positive', text: 'متبقي له', pill: 'stmt-pill-positive' };
+      if (balance < 0) return { cls: 'negative', text: 'عليه', pill: 'stmt-pill-negative' };
+      return { cls: 'zero', text: 'الحساب خالص', pill: 'stmt-pill-zero' };
+    }
+
+    function getStatementPeriodLabel(filter, txs) {
+      const today = getTodayISO();
+      if (filter === 'today') return `اليوم ${formatDateNum(today)}`;
+      if (filter === 'week') return `من ${formatDateNum(daysAgoISO(6))} إلى ${formatDateNum(today)}`;
+      if (filter === 'month') return `من ${formatDateNum(today.slice(0, 7) + '-01')} إلى ${formatDateNum(today)}`;
+      if (txs.length) {
+        const dates = txs.map(t => t.date).sort();
+        return `من ${formatDateNum(dates[0])} إلى ${formatDateNum(dates[dates.length - 1])}`;
+      }
+      return 'كل الفترات';
+    }
+
+    function getStatementData(clientId, filter) {
+      const client = getClientById(clientId);
+      const txs = state.transactions
+        .filter(t => t.clientId === clientId && matchesDateFilter(t.date, filter))
+        .sort((a, b) => (a.date.localeCompare(b.date)) || ((a.createdAt || 0) - (b.createdAt || 0)));
+      const incomeTxs = txs.filter(t => t.type === 'income');
+      const expenseTxs = txs.filter(t => t.type === 'expense');
+      const income = incomeTxs.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+      const expense = expenseTxs.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+      return { client, txs, incomeTxs, expenseTxs, income, expense, balance: income - expense };
+    }
+
+    function stmtMoneyParts(amount, sign = '') {
+      const n = Number(amount) || 0;
+      const isZero = Math.abs(n) < 0.005;
+      return `<span class="num" dir="ltr">${isZero ? '' : sign}${formatNum(isZero ? 0 : n)}</span><span class="cur">ج.م</span>`;
+    }
+
+    function stmtMoneyHtml(amount, sign = '') {
+      return `<span class="stmt-money">${stmtMoneyParts(amount, sign)}</span>`;
+    }
+
+    function createStatementPage(client, info, data, isFirst, compact = false) {
+      const status = getStatementBalanceStatus(data.balance);
+      const page = stmtEl('div', 'stmt-page' + (compact ? ' stmt-compact' : ''));
+      const footer = `
+        <div class="stmt-footer">
+          <span>كشف حساب: ${escapeHtml(client.name)}</span>
+          <span>تطبيق حسابي</span>
+          <span class="stmt-page-num"></span>
+        </div>`;
+
+      if (isFirst) {
+        const avatarChar = escapeHtml((client.name || 'ع').trim().charAt(0));
+        page.innerHTML = `
+          <div class="stmt-header">
+            <div class="stmt-brand">
+              <div class="stmt-logo">ح</div>
+              <div>
+                <div class="stmt-brand-name">حسابي</div>
+                <div class="stmt-brand-sub">إدارة حسابات العملاء</div>
+              </div>
+            </div>
+            <div class="stmt-header-title">
+              <div class="main">كشف حساب عميل</div>
+              <div class="sub">كشف تفصيلي بالدفعات والمصروفات</div>
+            </div>
+            <div class="stmt-header-meta">
+              <div>رقم الكشف: <b>${escapeHtml(info.statementNo)}</b></div>
+              <div>تاريخ الإصدار: <b>${escapeHtml(info.issueDate)} - ${escapeHtml(info.issueTime)}</b></div>
+            </div>
+          </div>
+          <div class="stmt-clientbar">
+            <div class="stmt-client-left">
+              <div class="stmt-client-avatar">${avatarChar}</div>
+              <div>
+                <div class="stmt-client-name">${escapeHtml(client.name)}</div>
+                <div class="stmt-client-phone">${client.phone ? `هاتف: <span dir="ltr">${escapeHtml(client.phone)}</span>` : 'بدون رقم هاتف مسجّل'}</div>
+              </div>
+            </div>
+            <div class="stmt-client-period">
+              فترة الكشف
+              <b>${escapeHtml(info.periodLabel)}</b>
+            </div>
+            <div class="stmt-status-pill ${status.pill}">${status.text}</div>
+          </div>
+          <div class="stmt-summary">
+            <div class="stmt-sum-card stmt-sum-income">
+              <div class="stmt-sum-label">إجمالي صادر (الدفعات)</div>
+              <div class="stmt-sum-value">${stmtMoneyParts(data.income, '+')}</div>
+              <div class="stmt-sum-sub">${data.incomeTxs.length} حركة</div>
+            </div>
+            <div class="stmt-sum-card stmt-sum-expense">
+              <div class="stmt-sum-label">إجمالي وارد (الصرف)</div>
+              <div class="stmt-sum-value">${stmtMoneyParts(data.expense, '-')}</div>
+              <div class="stmt-sum-sub">${data.expenseTxs.length} حركة</div>
+            </div>
+            <div class="stmt-sum-card stmt-sum-balance ${status.cls}">
+              <div class="stmt-sum-label">صافي الرصيد</div>
+              <div class="stmt-sum-value">${stmtMoneyParts(data.balance)}</div>
+              <div class="stmt-sum-sub">${status.text}</div>
+            </div>
+          </div>
+          <div class="stmt-body"></div>
+          ${footer}
+        `;
+      } else {
+        page.innerHTML = `
+          <div class="stmt-cont-header">
+            <div><span class="brand">حسابي</span> • كشف حساب عميل</div>
+            <div>${escapeHtml(client.name)}</div>
+            <div>${escapeHtml(info.periodLabel)}</div>
+          </div>
+          <div class="stmt-body"></div>
+          ${footer}
+        `;
+      }
+      return page;
+    }
+
+    function createStatementSectionChunk(def, meta) {
+      const wrap = stmtEl('div', `stmt-section ${def.cls}`);
+      const head = stmtEl('div', 'stmt-section-head', `
+        <div class="stmt-sec-title">
+          <span>${def.title}</span>
+          <span class="count">${meta.count} حركة</span>
+        </div>
+        <div class="total">${stmtMoneyParts(meta.total, meta.sign)}</div>
+      `);
+      const tableWrap = stmtEl('div', 'stmt-table-wrap');
+      const table = stmtEl('table', 'stmt-table');
+      table.innerHTML = `
+        <colgroup>
+          <col style="width:34px" />
+          <col style="width:82px" />
+          <col />
+          <col style="width:112px" />
+          <col style="width:52px" />
+          <col style="width:100px" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th style="text-align:center">#</th>
+            <th style="text-align:center">التاريخ</th>
+            <th>البيان / الوصف</th>
+            <th>التصنيف</th>
+            <th style="text-align:center">مرفقات</th>
+            <th style="text-align:left">المبلغ (ج.م)</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      `;
+      tableWrap.appendChild(table);
+      wrap.appendChild(head);
+      wrap.appendChild(tableWrap);
+      return { wrap, tbody: table.querySelector('tbody') };
+    }
+
+    const STMT_FONT_CAT = '700 9.5px "Tajawal", system-ui, sans-serif';
+    let stmtMeasureCtx = null;
+
+    // Shorten a label so it always fits its pill/box (avoids overflowing/ellipsis
+    // artifacts in the rendered PDF). Width-aware, not char-count based.
+    function fitTextToWidth(text, maxWidth, font = STMT_FONT_CAT) {
+      const s = String(text == null ? '' : text).trim();
+      if (!s) return '';
+      if (!stmtMeasureCtx) stmtMeasureCtx = document.createElement('canvas').getContext('2d');
+      stmtMeasureCtx.font = font;
+      if (stmtMeasureCtx.measureText(s).width <= maxWidth) return s;
+      const chars = Array.from(s);
+      let lo = 0;
+      let hi = chars.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        const candidate = chars.slice(0, mid).join('').trim() + '…';
+        if (stmtMeasureCtx.measureText(candidate).width <= maxWidth) lo = mid;
+        else hi = mid - 1;
+      }
+      return (lo > 0 ? chars.slice(0, lo).join('').trim() : '') + '…';
+    }
+
+    function buildStatementRow(tx, idx, type) {
+      const isIncome = type === 'income';
+      // Category cell has 112px width: minus cell padding (16) and pill padding/border (18) => 76px for the label.
+      const cat = isIncome ? 'دفعة' : fitTextToWidth(tx.category || FALLBACK_CATEGORY, 76);
+      let desc = isIncome ? (tx.note || 'دفعة مستلمة') : (tx.note || 'مصروف');
+      if (desc.length > 110) desc = desc.slice(0, 108) + '…';
+      const attCount = Array.isArray(tx.attachments) ? tx.attachments.length : 0;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="col-idx">${idx + 1}</td>
+        <td class="col-date"><span dir="ltr">${formatDateNum(tx.date)}</span></td>
+        <td class="col-desc">${escapeHtml(desc)}</td>
+        <td class="col-cat"><span class="stmt-cat-pill">${escapeHtml(cat)}</span></td>
+        <td class="col-att">${attCount ? `<span class="stmt-att-badge">${attCount}</span>` : '<span class="stmt-att-none">—</span>'}</td>
+        <td class="col-amount ${isIncome ? 'is-income' : 'is-expense'}">${stmtMoneyHtml(tx.amount, isIncome ? '+' : '-')}</td>
+      `;
+      return tr;
+    }
+
+    function buildStatementSubtotalRow(type, total) {
+      const isIncome = type === 'income';
+      const tr = document.createElement('tr');
+      tr.className = 'stmt-subtotal';
+      tr.innerHTML = `
+        <td colspan="4">إجمالي ${isIncome ? 'صادر (الدفعات)' : 'وارد (الصرف)'}</td>
+        <td></td>
+        <td class="col-amount ${isIncome ? 'is-income' : 'is-expense'}">${stmtMoneyHtml(total, isIncome ? '+' : '-')}</td>
+      `;
+      return tr;
+    }
+
+    function buildStatementFinal(data, status) {
+      const wrap = stmtEl('div', 'stmt-final');
+      wrap.innerHTML = `
+        <div class="stmt-final-head">الخلاصة النهائية</div>
+        <div class="stmt-final-body">
+          <div class="stmt-final-row">
+            <span>إجمالي صادر (الدفعات) — ${data.incomeTxs.length} حركة</span>
+            <span class="val is-income">${stmtMoneyHtml(data.income, '+')}</span>
+          </div>
+          <div class="stmt-final-row">
+            <span>إجمالي وارد (الصرف) — ${data.expenseTxs.length} حركة</span>
+            <span class="val is-expense">${stmtMoneyHtml(data.expense, '-')}</span>
+          </div>
+        </div>
+        <div class="stmt-final-net ${status.cls}">
+          <div class="net-label">صافي الرصيد <span class="net-pill">${status.text}</span></div>
+          <div class="net-val">${stmtMoneyHtml(data.balance)}</div>
+        </div>
+      `;
+      return wrap;
+    }
+
+    function buildStatementBreakdown(data) {
+      const totals = new Map();
+      data.expenseTxs.forEach(t => {
+        const raw = String(t.category || '').trim() || FALLBACK_CATEGORY;
+        const cur = totals.get(raw) || { cat: raw, count: 0, total: 0 };
+        cur.count += 1;
+        cur.total += Number(t.amount) || 0;
+        totals.set(raw, cur);
+      });
+      let items = Array.from(totals.values()).sort((a, b) => b.total - a.total);
+      if (items.length > 6) {
+        const rest = items.slice(5);
+        items = items.slice(0, 5).concat([{
+          cat: 'تصنيفات أخرى',
+          count: rest.reduce((s, i) => s + i.count, 0),
+          total: rest.reduce((s, i) => s + i.total, 0)
+        }]).sort((a, b) => b.total - a.total);
+      }
+      const base = data.expense > 0 ? data.expense : 1;
+      const cards = items.map(item => {
+        const exactPct = (item.total / base) * 100;
+        const barPct = Math.max(3, Math.min(100, Math.round(exactPct)));
+        const label = fitTextToWidth(item.cat, 210);
+        return `
+          <div class="stmt-bd-item">
+            <div class="stmt-bd-card">
+              <div class="stmt-bd-top">
+                <span class="stmt-cat-pill">${escapeHtml(label)}</span>
+                <span class="stmt-bd-amt">${stmtMoneyHtml(item.total)}</span>
+              </div>
+              <div class="stmt-bd-sub">
+                <div class="stmt-bd-bar"><span style="width:${barPct}%"></span></div>
+                <span class="stmt-bd-meta">${item.count} حركة • ${Math.round(exactPct)}%</span>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+      const wrap = stmtEl('div', 'stmt-breakdown');
+      wrap.innerHTML = `
+        <div class="stmt-breakdown-head">
+          <div class="title"><span class="dot"></span>توزيع المصروفات حسب التصنيف</div>
+          <div class="sub">${data.expenseTxs.length} حركة • ${stmtMoneyHtml(data.expense)}</div>
+        </div>
+        <div class="stmt-bd-grid">${cards}</div>
+      `;
+      return wrap;
+    }
+
+    function buildStatementSign(client) {
+      const wrap = stmtEl('div', 'stmt-sign');
+      wrap.innerHTML = `
+        <div class="stmt-sign-box">
+          <div class="stmt-sign-lbl">توقيع المستلم</div>
+          <div class="stmt-sign-line"></div>
+          <div class="stmt-sign-who">${escapeHtml(client.name)}</div>
+          <div class="stmt-sign-hint">${client.phone ? `<span dir="ltr">${escapeHtml(client.phone)}</span>` : '&nbsp;'}</div>
+        </div>
+        <div class="stmt-sign-box">
+          <div class="stmt-sign-lbl">إعداد الحساب</div>
+          <div class="stmt-sign-line"></div>
+          <div class="stmt-sign-who">حسابي — إدارة حسابات العملاء</div>
+          <div class="stmt-sign-hint">تاريخ الإعداد: ${escapeHtml(formatDateNum(getTodayISO()))}</div>
+        </div>
+      `;
+      return wrap;
+    }
+
+    function buildStatementPages(client, data, info) {
+      const host = document.getElementById('stmt-render-host');
+
+      const layout = (compact) => {
+        host.innerHTML = '';
+        const status = getStatementBalanceStatus(data.balance);
+        const pages = [];
+
+        let page = createStatementPage(client, info, data, true, compact);
+        host.appendChild(page);
+        pages.push(page);
+        let body = page.querySelector('.stmt-body');
+
+        // Layout-based pagination: measure the real rendered bottom of blocks/rows
+        // instead of summing estimated heights (avoids rounding drift / clipping).
+        const avail = () => Math.max(0, body.clientHeight - 14);
+        const blockBottom = (node) => node.offsetTop + node.offsetHeight + (parseFloat(getComputedStyle(node).marginBottom) || 0);
+        const fits = (node) => blockBottom(node) <= avail();
+
+        const startNewPage = () => {
+          page = createStatementPage(client, info, data, false, compact);
+          host.appendChild(page);
+          pages.push(page);
+          body = page.querySelector('.stmt-body');
+        };
+
+        const appendBlock = (block) => {
+          body.appendChild(block);
+          if (body.children.length > 1 && !fits(block)) {
+            body.removeChild(block);
+            startNewPage();
+            body.appendChild(block);
+          }
+        };
+
+        const renderSection = (def, txs, total, sign) => {
+          const meta = { count: txs.length, total, sign };
+          let chunk = null;
+
+          const ensureChunk = () => {
+            chunk = createStatementSectionChunk(def, meta);
+            appendBlock(chunk.wrap);
+          };
+
+          const addRow = (row) => {
+            chunk.tbody.appendChild(row);
+            if (fits(chunk.wrap)) return;
+
+            if (chunk.tbody.children.length <= 1) {
+              // The section header + first row itself doesn't fit: push the whole
+              // section to a fresh page (unless it's already alone on the page).
+              if (body.children.length > 1) {
+                body.removeChild(chunk.wrap);
+                startNewPage();
+                body.appendChild(chunk.wrap);
+              }
+              return;
+            }
+
+            chunk.tbody.removeChild(row);
+            startNewPage();
+            ensureChunk();
+            chunk.tbody.appendChild(row);
+          };
+
+          ensureChunk();
+          if (txs.length === 0) {
+            const emptyRow = stmtEl('tr', 'stmt-empty-row');
+            emptyRow.innerHTML = `<td colspan="6">${def.empty}</td>`;
+            addRow(emptyRow);
+          } else {
+            txs.forEach((tx, i) => addRow(buildStatementRow(tx, i, def.key)));
+          }
+          addRow(buildStatementSubtotalRow(def.key, total));
+        };
+
+        renderSection(STMT_SECTIONS.income, data.incomeTxs, data.income, '+');
+        renderSection(STMT_SECTIONS.expense, data.expenseTxs, data.expense, '-');
+        appendBlock(buildStatementFinal(data, status));
+        if (data.expenseTxs.length > 0) appendBlock(buildStatementBreakdown(data));
+        appendBlock(buildStatementSign(client));
+
+        return pages;
+      };
+
+      let pages = layout(false);
+
+      // If the final page only holds closing blocks (summary / breakdown / signatures),
+      // retry with the compact spacing variant so short statements stay on one page.
+      if (pages.length > 1) {
+        const lastBody = pages[pages.length - 1].querySelector('.stmt-body');
+        const onlyClosing = lastBody && !lastBody.querySelector('.stmt-section');
+        if (onlyClosing) {
+          const compactPages = layout(true);
+          pages = compactPages.length < pages.length ? compactPages : layout(false);
+        }
+      }
+
+      pages.forEach((p, i) => {
+        const numEl = p.querySelector('.stmt-page-num');
+        if (numEl) numEl.textContent = `صفحة ${i + 1} من ${pages.length}`;
+      });
+
+      return pages;
+    }
+
+    function layoutStatementPreview() {
+      const preview = document.getElementById('stmt-preview');
+      if (!preview) return;
+      const items = preview.querySelectorAll('.stmt-preview-item');
+      if (!items.length) return;
+      const width = preview.clientWidth;
+      if (!width) return;
+      const scale = width / STMT_PAGE_W;
+      items.forEach(item => {
+        item.style.height = `${Math.round(STMT_PAGE_H * scale)}px`;
+        const pageEl = item.querySelector('.stmt-page');
+        if (pageEl) pageEl.style.transform = `scale(${scale})`;
+      });
+    }
+
+    function setStatementButtons(enabled) {
+      ['stmt-btn-share', 'stmt-btn-download'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) btn.disabled = !enabled;
+      });
+    }
+
+    function renderStatementFilterChips() {
+      const wrap = document.getElementById('stmt-filters');
+      if (!wrap) return;
+      wrap.innerHTML = STMT_FILTERS.map(f => {
+        const active = f.key === statementFilter;
+        const cls = active
+          ? 'bg-sky-500/20 text-sky-400 border border-sky-400/30'
+          : 'glass text-slate-300';
+        return `<button type="button" data-stmt-filter="${f.key}" class="shrink-0 px-3.5 py-1.5 rounded-full text-[11px] font-bold transition active:scale-95 ${cls}">${f.label}</button>`;
+      }).join('');
+    }
+
+    function openStatementModal() {
+      const client = getClientById(selectedClientId);
+      if (!client) {
+        showToast('اختر عميل أولاً', 'error');
+        return;
+      }
+      statementFilter = clientFilter || 'all';
+      document.getElementById('stmt-client-label').textContent =
+        `العميل: ${client.name}${client.phone ? ' • ' + client.phone : ''}`;
+      renderStatementFilterChips();
+      openModal('statement-modal');
+      prepareStatement();
+    }
+
+    async function prepareStatement() {
+      const client = getClientById(selectedClientId);
+      if (!client) return;
+      const runId = ++statementRunId;
+      statementPdf = null;
+      setStatementButtons(false);
+
+      const loading = document.getElementById('stmt-loading');
+      const preview = document.getElementById('stmt-preview');
+      loading.classList.remove('hidden');
+      preview.innerHTML = '';
+
+      const libsOk = await ensureStatementLibs();
+      if (runId !== statementRunId) return;
+      if (!libsOk) {
+        loading.classList.add('hidden');
+        showToast('تعذّر تحميل مكتبة إنشاء PDF', 'error');
+        return;
+      }
+      if (document.fonts && document.fonts.ready) {
+        try { await document.fonts.ready; } catch (e) {}
+      }
+      if (runId !== statementRunId) return;
+
+      const data = getStatementData(client.id, statementFilter);
+      const info = {
+        statementNo: `ST-${getTodayISO().replace(/-/g, '')}-${String(Math.floor(1000 + Math.random() * 9000))}`,
+        issueDate: formatDateNum(getTodayISO()),
+        issueTime: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+        periodLabel: getStatementPeriodLabel(statementFilter, data.txs)
+      };
+
+      const pages = buildStatementPages(client, data, info);
+      if (runId !== statementRunId) return;
+
+      pages.forEach(p => {
+        const item = stmtEl('div', 'stmt-preview-item');
+        item.appendChild(p.cloneNode(true));
+        preview.appendChild(item);
+      });
+      layoutStatementPreview();
+
+      try {
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+        const pdfW = 210;
+        const pdfH = 297;
+        for (let i = 0; i < pages.length; i++) {
+          if (runId !== statementRunId) return;
+          const canvas = await html2canvas(pages[i], {
+            scale: 2,
+            backgroundColor: '#ffffff',
+            logging: false,
+            useCORS: true
+          });
+          const imgData = canvas.toDataURL('image/jpeg', 0.93);
+          if (i > 0) pdf.addPage();
+          pdf.addImage(imgData, 'JPEG', 0, 0, pdfW, pdfH, undefined, 'FAST');
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+        if (runId !== statementRunId) return;
+
+        const blob = pdf.output('blob');
+        const safeName = sanitizeFileName(client.name) || 'عميل';
+        const filename = `كشف حساب - ${safeName} - ${getTodayISO()}.pdf`;
+        const file = new File([blob], filename, { type: 'application/pdf' });
+        statementPdf = { blob, file, filename };
+        setStatementButtons(true);
+        loading.classList.add('hidden');
+      } catch (err) {
+        console.error('Statement PDF error:', err);
+        if (runId === statementRunId) {
+          loading.classList.add('hidden');
+          showToast('حصل خطأ أثناء إنشاء ملف PDF', 'error');
+        }
+      }
+    }
+
+    function downloadStatementPdf(silent = false) {
+      if (!statementPdf) {
+        if (!silent) showToast('الملف لسه بيتجهز، استنى لحظة', 'info');
+        return false;
+      }
+      const url = URL.createObjectURL(statementPdf.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = statementPdf.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      if (!silent) showToast('تم تحميل كشف الحساب PDF', 'success');
+      return true;
+    }
+
+    async function shareStatementPdf() {
+      if (!statementPdf) {
+        showToast('الملف لسه بيتجهز، استنى لحظة', 'info');
+        return;
+      }
+      const client = getClientById(selectedClientId);
+      const file = statementPdf.file;
+      const shareText = client ? `كشف حساب ${client.name}` : 'كشف حساب';
+
+      try {
+        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+          await navigator.share({ files: [file], title: statementPdf.filename, text: shareText });
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        // fall through to fallback (download + open WhatsApp chat)
+      }
+
+      downloadStatementPdf(true);
+      const msg = client
+        ? `أهلاً ${client.name}، مرفق كشف الحساب بصيغة PDF.`
+        : 'مرفق كشف الحساب بصيغة PDF.';
+      let phone = (client && client.phone ? client.phone : '').replace(/\D/g, '');
+      if (phone.startsWith('01') && phone.length === 11) phone = '2' + phone;
+      const url = phone
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
+        : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      showToast('تم تحميل الملف، أرفقه في محادثة واتساب', 'info');
+    }
+
+    document.getElementById('stmt-filters').addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-stmt-filter]');
+      if (!chip) return;
+      const next = chip.dataset.stmtFilter;
+      if (next === statementFilter) return;
+      statementFilter = next;
+      renderStatementFilterChips();
+      prepareStatement();
+    });
+
+    window.addEventListener('resize', () => {
+      const modal = document.getElementById('statement-modal');
+      if (modal && !modal.classList.contains('hidden')) layoutStatementPreview();
     });
 
     // ==================== BACKUP: EXPORT / IMPORT / RESET ====================
